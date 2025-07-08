@@ -16,6 +16,10 @@ const DealItem = sequelize.define('DealItem', {
     type: DataTypes.INTEGER,
     allowNull: false,
   },
+  groupIndex: {
+  type: DataTypes.INTEGER,
+  allowNull: false,
+},
   menuItemVariationId: {
     type: DataTypes.INTEGER,
     allowNull: false,

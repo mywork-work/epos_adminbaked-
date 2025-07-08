@@ -11,7 +11,6 @@ export const createMenuType = async (req, res) => {
     const { name } = req.body
     const adminID = req.user.id
 
-    // Create a menu type
     const menuType = await MenuType.create({ name, createdBy: adminID })
 
     res.status(201).json({ message: 'Menu type created successfully', menuType })
@@ -23,8 +22,6 @@ export const createMenuType = async (req, res) => {
 export const getMenuTypesForUser = async (req, res) => {
   try {
     const userID = req.user.id
-
-    // Get the user and their role
     const user = await User.findOne({
       where: { id: userID },
       include: {

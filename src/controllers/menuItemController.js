@@ -1,156 +1,12 @@
 import path from 'path'
-import { MenuItem, Menu, Recipe,Deal,MenuItemVariation ,DealItem} from '../models/relations.js'
+import { MenuItem, Menu, Recipe, Deal, MenuItemVariation, DealItem } from '../models/relations.js'
 import User from '../models/userModel.js'
 import Role from '../models/role.js'
-
-// import MenuItemVariation from '../models/menuItemVariation.js'
-//import { Deal, MenuItem,Menu ,MenuItemVariation} from '../models/dealAssoctions.js'
-
-
-
-// export const createMenuItem = async (req, res) => {
-//   const { menuId, name, price, recipeId, variations } = req.body;
-//   const adminID = req.user.id;
-
-//   console.log('New MenuItem Request:', req.body);
-
-//   if (!menuId || !name) {
-//     return res.status(400).json({
-//       success: false,
-//       message: 'Menu ID and Name are required',
-//     });
-//   }
-
-//   // ✅ Parse variations if it's a JSON string (for multipart/form-data)
-//   let variationsData = variations;
-//   if (typeof variations === 'string') {
-//     try {
-//       variationsData = JSON.parse(variations);
-//     } catch (err) {
-//       return res.status(400).json({
-//         success: false,
-//         message: 'Invalid variations format. Must be valid JSON array.',
-//       });
-//     }
-//   }
-
-//   // ✅ Validation: Either a simple item or variations must be provided
-//   const hasSimpleItem = recipeId && price;
-//   const hasVariations =
-//     variationsData && Array.isArray(variationsData) && variationsData.length > 0;
-
-//   if (!hasSimpleItem && !hasVariations) {
-//     return res.status(400).json({
-//       success: false,
-//       message:
-//         'You must provide either a recipeId and price OR at least one variation with recipeId and price.',
-//     });
-//   }
-
-//   try {
-//     // ✅ Validate menuId
-//     const menu = await Menu.findByPk(menuId);
-//     if (!menu) {
-//       return res.status(404).json({
-//         success: false,
-//         message: 'Invalid menuId. Menu does not exist.',
-//       });
-//     }
-
-//     // ✅ Create base menu item
-//     const menuItem = await MenuItem.create({
-//       menuId,
-//       name,
-//       basePrice: hasSimpleItem ? price : null,
-//       recipeId: hasSimpleItem ? recipeId : null,
-//       createdBy: adminID,
-//     });
-
-//     // ✅ If image is uploaded
-//     if (req.file) {
-//       const imageUrl = `/uploads/${path.basename(req.file.path)}`;
-//       await menuItem.update({ image: imageUrl });
-//     }
-
-//     // ✅ Handle variations
-//     let createdVariations = [];
-
-//     // 1. Handle default variation (for simple item)
-//     if (hasSimpleItem) {
-//       const recipe = await Recipe.findByPk(recipeId);
-//       if (!recipe) {
-//         return res.status(404).json({
-//           success: false,
-//           message: `Recipe with ID ${recipeId} does not exist.`,
-//         });
-//       }
-
-//       const variation = await MenuItemVariation.create({
-//         menuItemId: menuItem.id,
-//         size: null, // standard or null
-//         recipeId,
-//         price,
-//       });
-
-//       createdVariations.push(variation);
-//     }
-
-//     // 2. Handle actual variations (if provided)
-//     if (hasVariations) {
-//       for (const v of variationsData) {
-//         const { size, recipeId, price } = v;
-
-//         if (!size || !recipeId || !price) {
-//           return res.status(400).json({
-//             success: false,
-//             message:
-//               'Each variation must include size, recipeId, and price.',
-//           });
-//         }
-
-//         const recipe = await Recipe.findByPk(recipeId);
-//         if (!recipe) {
-//           return res.status(404).json({
-//             success: false,
-//             message: `Recipe with ID ${recipeId} does not exist.`,
-//           });
-//         }
-
-//         const variation = await MenuItemVariation.create({
-//           menuItemId: menuItem.id,
-//           size: size.toLowerCase(),
-//           recipeId,
-//           price,
-//         });
-
-//         createdVariations.push(variation);
-//       }
-//     }
-
-//     return res.status(201).json({
-//       success: true,
-//       message: 'Menu item created successfully',
-//       menuItem,
-//       variations: createdVariations,
-//     });
-//   } catch (error) {
-//     console.error('Error creating menu item:', error);
-//     return res.status(500).json({
-//       success: false,
-//       message: 'Error creating menu item',
-//       error: error.message,
-//     });
-//   }
-// };
-
-
-
 
 export const createMenuItem = async (req, res) => {
   let { menuId, name, price, recipeId, variations } = req.body;
   const adminID = req.user.id;
 
-  // Convert invalid string values to real null
   if (recipeId === 'null' || recipeId === '') recipeId = null;
   if (price === 'null' || price === '') price = null;
 
@@ -161,7 +17,6 @@ export const createMenuItem = async (req, res) => {
     });
   }
 
-  // Parse variations
   let variationsData = [];
   if (typeof variations === 'string') {
     try {
@@ -177,7 +32,6 @@ export const createMenuItem = async (req, res) => {
   }
 
   try {
-    // Validate menu existence
     const menu = await Menu.findByPk(menuId);
     if (!menu) {
       return res.status(404).json({
@@ -186,7 +40,6 @@ export const createMenuItem = async (req, res) => {
       });
     }
 
-    // Create base MenuItem
     const menuItem = await MenuItem.create({
       menuId,
       name,
@@ -195,7 +48,6 @@ export const createMenuItem = async (req, res) => {
       createdBy: adminID,
     });
 
-    // Handle image upload
     if (req.file) {
       const imageUrl = `/uploads/${path.basename(req.file.path)}`;
       await menuItem.update({ image: imageUrl });
@@ -203,7 +55,6 @@ export const createMenuItem = async (req, res) => {
 
     let createdVariations = [];
 
-    // Create default variation (even with nulls)
     await MenuItemVariation.create({
       menuItemId: menuItem.id,
       size: null,
@@ -211,11 +62,8 @@ export const createMenuItem = async (req, res) => {
       price: price || null,
     });
 
-    // Create each variation
     for (const v of variationsData) {
       let { size, recipeId: vRecipeId, price: vPrice } = v;
-
-      // Convert variation fields
       if (vRecipeId === 'null' || vRecipeId === '') vRecipeId = null;
       if (vPrice === 'null' || vPrice === '') vPrice = null;
 
@@ -246,17 +94,10 @@ export const createMenuItem = async (req, res) => {
   }
 };
 
-
-
-
-
-
-
 export const getMenuItemsAndDeals = async (req, res) => {
   try {
     const userID = req.user.id;
 
-    // Get current user with role
     const user = await User.findOne({
       where: { id: userID },
       include: { model: Role, attributes: ['name'] },
@@ -305,93 +146,72 @@ export const getMenuItemsAndDeals = async (req, res) => {
       return res.status(403).json({ message: 'Unauthorized role' });
     }
 
-    // --- Fetch Menu Items ---
     const menuItems = await MenuItem.findAll({
       where: { createdBy: createdByIds },
       include: [
-        {
-          model: Menu,
-          attributes: ['name'],
-        },
+        { model: Menu, attributes: ['name'] },
         {
           model: MenuItemVariation,
-          include: {
-            model: Recipe,
-            attributes: ['name'],
-          },
+          include: { model: Recipe, attributes: ['name'] },
         },
       ],
     });
 
-    // --- Fetch Deals ---
     const deals = await Deal.findAll({
       where: { createdBy: createdByIds },
       include: [
         {
           model: DealItem,
           include: [
-            {
-              model: Menu,
-              attributes: ['id', 'name'],
-            },
+            { model: Menu, attributes: ['id', 'name'] },
             {
               model: MenuItemVariation,
               attributes: ['id', 'size', 'price'],
-              include: {
-                model: MenuItem,
-                attributes: ['id', 'name'],
-              },
+              include: { model: MenuItem, attributes: ['id', 'name'] },
             },
           ],
         },
       ],
+      order: [['id', 'ASC']],
     });
 
-    // Format deals
-    // Format deals
-const formattedDeals = deals.map(deal => {
-  const menuMap = {};
+    const formattedDeals = deals.map(deal => {
+      const groupedItems = {};
 
-  for (const item of deal.DealItems) {
-    const menuId = item.Menu?.id;
-    const menuName = item.Menu?.name;
-    const size = item.MenuItemVariation?.size;
+      for (const item of deal.DealItems) {
+        const groupIndex = item.groupIndex;
 
-    const groupKey = `${menuId}-${size}`; // Group by menuId + size
+        if (!groupedItems[groupIndex]) {
+          groupedItems[groupIndex] = {
+            menuId: item.Menu?.id,
+            name: item.Menu?.name,
+            menuItems: [],
+          };
+        }
 
-    if (!menuMap[groupKey]) {
-      menuMap[groupKey] = {
-        menuId,
-        name: menuName,
-        menuItems: [],
+        groupedItems[groupIndex].menuItems.push({
+          menuItemVariationId: item.MenuItemVariation?.id,
+          size: item.MenuItemVariation?.size,
+          price: item.MenuItemVariation?.price,
+          menuItem: {
+            id: item.MenuItemVariation?.MenuItem?.id,
+            name: item.MenuItemVariation?.MenuItem?.name,
+          },
+        });
+      }
+
+      return {
+        id: deal.id,
+        name: deal.name,
+        description: deal.description,
+        price: deal.price,
+        quantity: deal.quantity,
+        status: deal.status,
+        image: deal.image,
+        items: Object.values(groupedItems),
       };
-    }
-
-    menuMap[groupKey].menuItems.push({
-      menuItemVariationId: item.MenuItemVariation?.id,
-      size: item.MenuItemVariation?.size,
-      price: item.MenuItemVariation?.price,
-      menuItem: {
-        id: item.MenuItemVariation?.MenuItem?.id,
-        name: item.MenuItemVariation?.MenuItem?.name,
-      },
     });
-  }
 
-  return {
-    id: deal.id,
-    name: deal.name,
-    description: deal.description,
-    price: deal.price,
-    quantity: deal.quantity,
-    status: deal.status,
-    image: deal.image,
-    items: Object.values(menuMap), // result will be grouped by menuId + size
-  };
-});
-
-
-    // --- Combined Response ---
     res.status(200).json({
       success: true,
       message: 'Menu items and deals fetched successfully',
@@ -407,8 +227,6 @@ const formattedDeals = deals.map(deal => {
     });
   }
 };
-
-
 
 export const getMenuItemById = async (req, res) => {
   const { id } = req.params

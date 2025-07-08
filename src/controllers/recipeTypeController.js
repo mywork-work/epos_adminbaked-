@@ -36,7 +36,7 @@ export const createRecipeType = async (req, res) => {
 
 export const getRecipeType = async (req, res) => {
   try {
-    const userID = req.user.id;
+    const userID = req.user.id
 
     // Get the user and their role
     const user = await User.findOne({
@@ -45,14 +45,14 @@ export const getRecipeType = async (req, res) => {
         model: Role,
         attributes: ['name'],
       },
-    });
+    })
 
     if (!user || !user.role) {
-      return res.status(404).json({ message: 'User or role not found' });
+      return res.status(404).json({ message: 'User or role not found' })
     }
 
-    const userRole = user.role.name;
-    let allCreatedByIds = [];
+    const userRole = user.role.name
+    let allCreatedByIds = []
 
     if (userRole === 'admin') {
       const managers = await User.findAll({
@@ -63,8 +63,8 @@ export const getRecipeType = async (req, res) => {
           attributes: [],
         },
         attributes: ['id'],
-      });
-      const managerIds = managers.map((m) => m.id);
+      })
+      const managerIds = managers.map((m) => m.id)
 
       const cashiers = await User.findAll({
         where: { addedBy: managerIds },
@@ -74,11 +74,10 @@ export const getRecipeType = async (req, res) => {
           attributes: [],
         },
         attributes: ['id'],
-      });
-      const cashierIds = cashiers.map((c) => c.id);
+      })
+      const cashierIds = cashiers.map((c) => c.id)
 
-      allCreatedByIds = [userID, ...managerIds, ...cashierIds];
-
+      allCreatedByIds = [userID, ...managerIds, ...cashierIds]
     } else if (userRole === 'manager') {
       const cashierList = await User.findAll({
         where: { addedBy: userID },
@@ -88,47 +87,45 @@ export const getRecipeType = async (req, res) => {
           attributes: [],
         },
         attributes: ['id'],
-      });
-      const cashierIds = cashierList.map((c) => c.id);
+      })
+      const cashierIds = cashierList.map((c) => c.id)
 
       // Include admin who added this manager
-      const adminId = user.addedBy;
+      const adminId = user.addedBy
 
-      allCreatedByIds = [adminId, userID, ...cashierIds];
-
+      allCreatedByIds = [adminId, userID, ...cashierIds]
     } else if (userRole === 'cashier') {
       const manager = await User.findOne({
         where: { id: user.addedBy },
-      });
+      })
 
       if (!manager) {
-        return res.status(403).json({ message: 'Manager not found for this cashier' });
+        return res.status(403).json({ message: 'Manager not found for this cashier' })
       }
 
-      const adminId = manager.addedBy;
+      const adminId = manager.addedBy
 
-      allCreatedByIds = [userID, user.addedBy, adminId];
-
+      allCreatedByIds = [userID, user.addedBy, adminId]
     } else {
-      return res.status(403).json({ message: 'Unauthorized role' });
+      return res.status(403).json({ message: 'Unauthorized role' })
     }
 
     const recipeTypes = await RecipeType.findAll({
       where: { createdBy: allCreatedByIds },
-    });
+    })
 
     res.status(200).json({
       success: true,
       message: 'Fetched recipe types successfully',
       recipeTypes,
-    });
+    })
   } catch (error) {
     res.status(500).json({
       message: 'Error fetching recipe types',
       error: error.message,
-    });
+    })
   }
-};
+}
 
 export const getRecipeTypeById = async (req, res) => {
   try {
@@ -156,7 +153,7 @@ export const updateRecipeType = async (req, res) => {
   try {
     const { id } = req.params
     const { name } = req.body
-    const userID = req.user.id 
+    const userID = req.user.id
 
     if (!name || !id) {
       return res.status(400).json({

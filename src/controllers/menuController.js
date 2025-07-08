@@ -153,7 +153,7 @@ export const updateMenu = async (req, res) => {
   try {
     const { id } = req.params
     const { name, description, menuTypeId, status } = req.body
-    const userID = req.user.id // Logged-in user ID
+    const userID = req.user.id
 
     const menu = await Menu.findByPk(id)
     if (!menu) {
