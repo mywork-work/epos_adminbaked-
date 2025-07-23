@@ -9,19 +9,39 @@ import moment from "moment";
 
 // Menu Wise Sales Report
 export const MenuWiseSalesReport = async (req, res) => {
-  const adminId = req.user.id;
+  const rootUserId = req.user.id;
   const { startDate, endDate, name, month, year, page = 1, limit = 10 } = req.query;
 
   try {
-    // Fetch all cashiers added by this admin
-    const cashiers = await User.findAll({
-      where: { role: 'cashier', addedBy: adminId },
-      attributes: ['id'],
-    });
-    const cashierIds = [...cashiers.map(c => c.id), adminId];
+    // 🔁 Recursive: Get all child users
+    const fetchAllChildIds = async (parentIds) => {
+      const children = await User.findAll({
+        where: { addedBy: { [Op.in]: parentIds } },
+        attributes: ['id'],
+      });
+      const childIds = children.map(user => user.id);
+      if (childIds.length === 0) return [];
+      const deeper = await fetchAllChildIds(childIds);
+      return [...childIds, ...deeper];
+    };
 
-    // Filter orders by date range
-    let orderWhere = { userId: { [Op.in]: cashierIds } };
+    // 🔁 Recursive: Get all parent users
+    const fetchAllParentIds = async (userId, collected = []) => {
+      const user = await User.findByPk(userId);
+      if (!user?.addedBy) return collected;
+      collected.push(user.addedBy);
+      return await fetchAllParentIds(user.addedBy, collected);
+    };
+
+    // 👥 All relevant users
+    const [childIds, parentIds] = await Promise.all([
+      fetchAllChildIds([rootUserId]),
+      fetchAllParentIds(rootUserId),
+    ]);
+    const userScopeIds = [...new Set([rootUserId, ...childIds, ...parentIds])];
+
+    // 🕒 Date range filter
+    let orderWhere = { userId: { [Op.in]: userScopeIds } };
 
     if (month && year) {
       const start = moment(`${year}-${month}`, 'YYYY-MM').startOf('month').toDate();
@@ -36,18 +56,18 @@ export const MenuWiseSalesReport = async (req, res) => {
       const end = moment(endDate).endOf('day').toDate();
       orderWhere.createdAt = { [Op.between]: [start, end] };
     } else {
-      // Default: today
+      // Default to today
       const start = moment().startOf('day').toDate();
       const end = moment().endOf('day').toDate();
       orderWhere.createdAt = { [Op.between]: [start, end] };
     }
 
+    // 📦 Fetch order IDs
     const orders = await Order.findAll({
       where: orderWhere,
       attributes: ['id'],
       raw: true,
     });
-
     const orderIds = orders.map(order => order.id);
 
     if (orderIds.length === 0) {
@@ -59,12 +79,13 @@ export const MenuWiseSalesReport = async (req, res) => {
       });
     }
 
-    // Prepare item filter
-    let itemWhereClause = { order_id: { [Op.in]: orderIds } };
+    // 🔍 MenuItem name filter (if provided)
+    const itemWhereClause = { order_id: { [Op.in]: orderIds } };
     if (name) {
       itemWhereClause["$MenuItem.Menu.name$"] = name;
     }
 
+    // 📊 Query Menu-wise totals
     const totalMenuSold = await OrderItem.findAll({
       attributes: [
         [sequelize.fn("SUM", sequelize.col("quantity")), "totalQuantitySold"],
@@ -90,12 +111,13 @@ export const MenuWiseSalesReport = async (req, res) => {
       offset: (parseInt(page) - 1) * parseInt(limit),
     });
 
-    // ✅ Correct revenue calculation using .get()
+    // 💰 Total revenue
     const total_revenue = totalMenuSold
       .map(item => parseFloat(item.get("grandTotal") || 0))
       .reduce((a, b) => a + b, 0);
 
-    res.status(200).json({
+    // ✅ Final response
+    return res.status(200).json({
       message: "Menu wise sales report",
       total_order_count: orderIds.length,
       totalMenuSold,
@@ -103,46 +125,74 @@ export const MenuWiseSalesReport = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Error fetching menu-wise sales report:", error);
-    res.status(500).json({ message: "Error occurred", error });
+    console.error("❌ Error fetching menu-wise sales report:", error);
+    return res.status(500).json({
+      message: "Error occurred while fetching report",
+      error: error.message,
+    });
   }
 };
 
 
+
 //daily wise ................................................
 
+
+
+
+
 export const DailySalesReport = async (req, res) => {
-  const adminId = req.user.id;
+  const rootUserId = req.user.id;
   const { date = moment().format("YYYY-MM-DD") } = req.query;
 
   try {
-    // Fetch all cashiers added by the admin
-    const cashiers = await User.findAll({
-      where: { role: 'cashier', addedBy: adminId },
-      attributes: ['id'],
-    });
-    const cashierIds = [...cashiers.map(c => c.id), adminId]; // Include admin's own orders
+    // 🔁 Recursive fetch: All descendants (users created by current user)
+    const fetchAllChildrenIds = async (parentIds) => {
+      const children = await User.findAll({
+        where: { addedBy: { [Op.in]: parentIds } },
+        attributes: ['id'],
+      });
+      const childIds = children.map((c) => c.id);
+      if (childIds.length === 0) return [];
+      const deeper = await fetchAllChildrenIds(childIds);
+      return [...childIds, ...deeper];
+    };
 
-    // Calculate the start and end of the day
+    // 🔁 Recursive fetch: All ancestors (users who created the current user)
+    const fetchAllParentIds = async (userId, collected = []) => {
+      const user = await User.findByPk(userId);
+      if (!user || !user.addedBy) return collected;
+      collected.push(user.addedBy);
+      return await fetchAllParentIds(user.addedBy, collected);
+    };
+
+    const [childIds, parentIds] = await Promise.all([
+      fetchAllChildrenIds([rootUserId]),
+      fetchAllParentIds(rootUserId),
+    ]);
+
+    const userScopeIds = [...new Set([rootUserId, ...childIds, ...parentIds])];
+
+    // 🕒 Time Range for selected day
     const startOfDay = moment(date).startOf("day").toDate();
     const endOfDay = moment(date).endOf("day").toDate();
 
-    // Fetch orders placed by the cashiers and admin in the given time range
+    // 🧾 Fetch orders from all scoped users
     const orders = await Order.findAll({
       where: {
-        userId: { [Op.in]: cashierIds },
+        userId: { [Op.in]: userScopeIds },
         createdAt: { [Op.between]: [startOfDay, endOfDay] },
       },
       attributes: ['id', 'grandTotal', 'createdAt', 'paymentMethod'],
       raw: true,
     });
 
-    // Calculate total sales, total transactions, and average order value
+    // 💰 Summary Stats
     const totalSales = orders.reduce((sum, order) => sum + parseFloat(order.grandTotal || 0), 0);
     const totalTransactions = orders.length;
     const averageOrder = totalTransactions > 0 ? totalSales / totalTransactions : 0;
 
-    // Calculate hourly sales
+    // 🕐 Hourly Sales
     const hourlySales = Array.from({ length: 24 }, (_, hour) => ({
       hour: `${hour.toString().padStart(2, '0')}:00`,
       sales: 0,
@@ -152,7 +202,7 @@ export const DailySalesReport = async (req, res) => {
       hourlySales[hour].sales += parseFloat(order.grandTotal || 0);
     });
 
-    // Payment method breakdown with default zero values
+    // 💳 Payment breakdown
     const paymentStats = {
       cash: 0,
       easypaisa: 0,
@@ -160,25 +210,20 @@ export const DailySalesReport = async (req, res) => {
       debitcard: 0,
       other: 0,
     };
-
     orders.forEach(order => {
       const method = (order.paymentMethod || '').toLowerCase();
-
       if (paymentStats.hasOwnProperty(method)) {
         paymentStats[method] += parseFloat(order.grandTotal || 0);
       } else {
         paymentStats.other += parseFloat(order.grandTotal || 0);
       }
     });
-
-    // Round payment stats to 2 decimal places
     Object.keys(paymentStats).forEach(key => {
       paymentStats[key] = paymentStats[key].toFixed(2);
     });
 
-    // Fetch menu-wise sales (using orderIds)
-    const orderIds = orders.map(order => order.id); // Collect order IDs
-
+    // 🍽️ Menu-wise Sales
+    const orderIds = orders.map(order => order.id);
     const menuWiseSales = await OrderItem.findAll({
       attributes: [
         [sequelize.fn("SUM", sequelize.col("quantity")), "totalQuantitySold"],
@@ -200,16 +245,14 @@ export const DailySalesReport = async (req, res) => {
       ],
       where: {
         order_id: { [Op.in]: orderIds },
-        createdAt: {
-          [Op.between]: [startOfDay, endOfDay],
-        },
+        createdAt: { [Op.between]: [startOfDay, endOfDay] },
       },
       group: ["MenuItem.Menu.id"],
       raw: true,
     });
 
-    // Return the results as a response
-    res.status(200).json({
+    // 📤 Final response
+    return res.status(200).json({
       message: "Daily Sales Report",
       date,
       totalSales: totalSales.toFixed(2),
@@ -221,30 +264,55 @@ export const DailySalesReport = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Daily Sales Report Error:", error);
-    res.status(500).json({ message: "Error fetching daily report", error });
+    console.error("❌ Daily Sales Report Error:", error);
+    return res.status(500).json({
+      message: "Error fetching daily report",
+      error: error.message,
+    });
   }
 };
 
 // weekly wise ..........
 export const WeeklySalesReport = async (req, res) => {
-  const adminId = req.user.id;
+  const currentUserId = req.user.id;
   const { date = moment().format("YYYY-MM-DD") } = req.query;
 
   try {
-    const cashiers = await User.findAll({
-      where: { role: 'cashier', addedBy: adminId },
-      attributes: ['id'],
-    });
-    const cashierIds = [...cashiers.map(c => c.id), adminId];
+    // 🔁 Recursive: Get all child user IDs
+    const fetchAllChildIds = async (parentIds) => {
+      const directChildren = await User.findAll({
+        where: { addedBy: { [Op.in]: parentIds } },
+        attributes: ['id'],
+      });
+      const childIds = directChildren.map(user => user.id);
+      if (childIds.length === 0) return [];
+      const deeper = await fetchAllChildIds(childIds);
+      return [...childIds, ...deeper];
+    };
 
-    // Define the start and end of the week
+    // 🔁 Recursive: Get all parent user IDs
+    const fetchAllParentIds = async (userId, collected = []) => {
+      const user = await User.findByPk(userId);
+      if (!user?.addedBy) return collected;
+      collected.push(user.addedBy);
+      return await fetchAllParentIds(user.addedBy, collected);
+    };
+
+    // 👥 Build complete user scope (self + parents + children)
+    const [childIds, parentIds] = await Promise.all([
+      fetchAllChildIds([currentUserId]),
+      fetchAllParentIds(currentUserId),
+    ]);
+    const userScopeIds = [...new Set([currentUserId, ...childIds, ...parentIds])];
+
+    // 📅 Week start and end
     const startOfWeek = moment(date).startOf('week').toDate();
     const endOfWeek = moment(date).endOf('week').toDate();
 
+    // 📦 Orders for all relevant users within the week
     const orders = await Order.findAll({
       where: {
-        userId: { [Op.in]: cashierIds },
+        userId: { [Op.in]: userScopeIds },
         createdAt: { [Op.between]: [startOfWeek, endOfWeek] },
       },
       attributes: ['id', 'grandTotal', 'createdAt', 'paymentMethod'],
@@ -255,7 +323,7 @@ export const WeeklySalesReport = async (req, res) => {
     const totalTransactions = orders.length;
     const averageOrder = totalTransactions > 0 ? totalSales / totalTransactions : 0;
 
-    // Daily breakdown (Sunday to Saturday)
+    // 📆 Daily breakdown
     const dailySales = Array.from({ length: 7 }, (_, i) => ({
       day: moment().day(i).format("dddd"),
       sales: 0,
@@ -265,6 +333,7 @@ export const WeeklySalesReport = async (req, res) => {
       dailySales[dayIndex].sales += parseFloat(order.grandTotal || 0);
     });
 
+    // 💳 Payment method stats
     const paymentStats = {
       cash: 0,
       easypaisa: 0,
@@ -272,7 +341,6 @@ export const WeeklySalesReport = async (req, res) => {
       debitcard: 0,
       other: 0,
     };
-
     orders.forEach(order => {
       const method = (order.paymentMethod || '').toLowerCase();
       if (paymentStats.hasOwnProperty(method)) {
@@ -281,13 +349,12 @@ export const WeeklySalesReport = async (req, res) => {
         paymentStats.other += parseFloat(order.grandTotal || 0);
       }
     });
-
     Object.keys(paymentStats).forEach(key => {
       paymentStats[key] = paymentStats[key].toFixed(2);
     });
 
+    // 📋 Menu-wise breakdown
     const orderIds = orders.map(order => order.id);
-
     const menuWiseSales = await OrderItem.findAll({
       attributes: [
         [sequelize.fn("SUM", sequelize.col("quantity")), "totalQuantitySold"],
@@ -309,15 +376,14 @@ export const WeeklySalesReport = async (req, res) => {
       ],
       where: {
         order_id: { [Op.in]: orderIds },
-        createdAt: {
-          [Op.between]: [startOfWeek, endOfWeek],
-        },
+        createdAt: { [Op.between]: [startOfWeek, endOfWeek] },
       },
       group: ["MenuItem.Menu.id"],
       raw: true,
     });
 
-    res.status(200).json({
+    // ✅ Final Response
+    return res.status(200).json({
       message: "Weekly Sales Report",
       weekStart: moment(startOfWeek).format("YYYY-MM-DD"),
       weekEnd: moment(endOfWeek).format("YYYY-MM-DD"),
@@ -330,10 +396,14 @@ export const WeeklySalesReport = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Weekly Sales Report Error:", error);
-    res.status(500).json({ message: "Error fetching weekly report", error });
+    console.error("❌ Weekly Sales Report Error:", error);
+    return res.status(500).json({
+      message: "Error fetching weekly report",
+      error: error.message,
+    });
   }
 };
+
 
 
 

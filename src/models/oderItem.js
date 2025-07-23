@@ -25,6 +25,11 @@ const OrderItem = sequelize.define("OrderItem", {
       key: "id",
     },
   },
+  dealName: {
+  type: DataTypes.STRING,
+  allowNull: true,
+},
+
   quantity: {
     type: DataTypes.INTEGER,
     allowNull: false,

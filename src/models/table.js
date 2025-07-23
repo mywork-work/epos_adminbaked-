@@ -23,6 +23,12 @@ const Table = sequelize.define(
       allowNull: true, // Allow NULL to avoid the zero date issue
       defaultValue: sequelize.literal("CURRENT_TIMESTAMP"),
     },
+    total_seats: {
+      type: DataTypes.INTEGER
+    },
+    createdBy:{
+    type: DataTypes.INTEGER
+    },
     updatedAt: {
       type: DataTypes.DATE,
       allowNull: true,

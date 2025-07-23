@@ -14,6 +14,13 @@ import TransferStock from "./TransferStock.js";
 import returnStock from "./stockReturn.js";
 import OutletWastage from "./outletwastage.js";
 import stockReturnToSupplier from "./ReturnTosupplier.js";
+import OrderItem from "./oderItem.js";
+import Recipe from "./recipeModel.js";
+import RecipeItem from "./recipeitem.js";
+import MenuItem from "./menuItemModel.js";
+import Order from "./order.js";
+import MenuItemVariation from "./menuItemVariation.js";
+import Role from "./role.js";
 
 Sections.hasMany(TransferStock, {
   foreignKey: 'sectionId',
@@ -212,6 +219,64 @@ User.hasMany(stockReturnToSupplier, {
   foreignKey: 'createdBy',
   as: 'returnToSuppliers',
 });
+//oderitems /\
+// OrderItem → InventoryItem
+// OrderItem.belongsTo(InventoryItem, { as: 'inventoryItem', foreignKey: 'inventoryItemId' });
+// InventoryItem.hasMany(OrderItem, { as: 'orderItems', foreignKey: 'inventoryItemId' });
+
+// OrderItem → Outlet
+// OrderItem.belongsTo(Outlet, { as: 'outlet', foreignKey: 'outletId' });
+
+// OrderItem → Sections
+// OrderItem.belongsTo(Sections, { as: 'section', foreignKey: 'sectionId' });
+
+// // OrderItem → User
+// OrderItem.belongsTo(User, { as: 'createdByUser', foreignKey: 'createdBy' });
+
+// InventoryItem → InventoryCategory
+
+
+// InventoryItem → Units (Sale Unit)
+
+// Recipe → RecipeItem
+// MenuItem → Recipe
+// 📦 Order → OrderItem
+Order.hasMany(OrderItem, { foreignKey: "order_id", as: "orderItems" });
+  OrderItem.belongsTo(Order, { foreignKey: "order_id" });
+  
+  OrderItem.belongsTo(MenuItem, { foreignKey: "menuItemId", as: "menuItem" });
+  MenuItem.hasMany(OrderItem, { foreignKey: "menuItemId" });
+  
+  MenuItem.hasMany(MenuItemVariation, { foreignKey: "menuItemId", as: "variations" });
+  MenuItemVariation.belongsTo(MenuItem, { foreignKey: "menuItemId" });
+  
+  MenuItemVariation.belongsTo(Recipe, { foreignKey: "recipeId", as: "recipe" });
+  Recipe.hasMany(MenuItemVariation, { foreignKey: "recipeId" });
+  
+  Recipe.hasMany(RecipeItem, { foreignKey: "recipeId", as: "recipeItems" });
+  RecipeItem.belongsTo(Recipe, { foreignKey: "recipeId" });
+  
+  RecipeItem.belongsTo(InventoryItem, { foreignKey: "inventoryItemId", as: "inventoryItem" });
+  InventoryItem.hasMany(RecipeItem, { foreignKey: "inventoryItemId" });
+  
+  Order.belongsTo(User, { foreignKey: "userId", as: "cashier" });
+// In your Order model file (order.js), add this association:
+Order.belongsTo(Outlet, {
+  foreignKey: 'outletId',
+  as: 'outlet'
+});
+
+// And in your Outlet model file (if you have one), add the inverse:
+Outlet.hasMany(Order, {
+  foreignKey: 'outletId',
+  as: 'orders'
+});
+
+//............
+User.belongsTo(Role, { foreignKey: 'roleId', as: 'Role' }); // 👈 Important
+Role.hasMany(User, { foreignKey: 'roleId', as: 'users' });
+
+
 
 
 export {
@@ -219,6 +284,8 @@ export {
   InventoryCatagory,
   Units,
   Supplier,
+  Role,
+  MenuItem,
   StockIn,
   User,
   Outlet,
@@ -227,5 +294,8 @@ export {
   returnStock,
   OutletWastage,
   StoreWastage,
-  stockReturnToSupplier
+  OrderItem,
+  stockReturnToSupplier,
+  RecipeItem,
+  Recipe
 };

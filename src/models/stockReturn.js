@@ -19,6 +19,10 @@ const returnStock = sequelize.define("returnStock", {
         type: DataTypes.STRING,
         allowNull: true,
     },
+    unit:{
+        type: DataTypes.STRING,
+        allowNull: true,
+    },
     createdBy: {
         type: DataTypes.INTEGER,
         allowNull: false,

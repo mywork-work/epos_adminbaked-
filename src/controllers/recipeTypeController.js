@@ -34,98 +34,176 @@ export const createRecipeType = async (req, res) => {
   }
 }
 
+// export const getRecipeType = async (req, res) => {
+//   try {
+//     const userID = req.user.id
+
+//     // Get the user and their role
+//     const user = await User.findOne({
+//       where: { id: userID },
+//       include: {
+//         model: Role,
+//         attributes: ['name'],
+//       },
+//     })
+
+//     if (!user || !user.role) {
+//       return res.status(404).json({ message: 'User or role not found' })
+//     }
+
+//     const userRole = user.role.name
+//     let allCreatedByIds = []
+
+//     if (userRole === 'admin') {
+//       const managers = await User.findAll({
+//         where: { addedBy: userID },
+//         include: {
+//           model: Role,
+//           where: { name: 'manager' },
+//           attributes: [],
+//         },
+//         attributes: ['id'],
+//       })
+//       const managerIds = managers.map((m) => m.id)
+
+//       const cashiers = await User.findAll({
+//         where: { addedBy: managerIds },
+//         include: {
+//           model: Role,
+//           where: { name: 'cashier' },
+//           attributes: [],
+//         },
+//         attributes: ['id'],
+//       })
+//       const cashierIds = cashiers.map((c) => c.id)
+
+//       allCreatedByIds = [userID, ...managerIds, ...cashierIds]
+//     } else if (userRole === 'manager') {
+//       const cashierList = await User.findAll({
+//         where: { addedBy: userID },
+//         include: {
+//           model: Role,
+//           where: { name: 'cashier' },
+//           attributes: [],
+//         },
+//         attributes: ['id'],
+//       })
+//       const cashierIds = cashierList.map((c) => c.id)
+
+//       // Include admin who added this manager
+//       const adminId = user.addedBy
+
+//       allCreatedByIds = [adminId, userID, ...cashierIds]
+//     } else if (userRole === 'cashier') {
+//       const manager = await User.findOne({
+//         where: { id: user.addedBy },
+//       })
+
+//       if (!manager) {
+//         return res.status(403).json({ message: 'Manager not found for this cashier' })
+//       }
+
+//       const adminId = manager.addedBy
+
+//       allCreatedByIds = [userID, user.addedBy, adminId]
+//     } else {
+//       return res.status(403).json({ message: 'Unauthorized role' })
+//     }
+
+//     const recipeTypes = await RecipeType.findAll({
+//       where: { createdBy: allCreatedByIds },
+//     })
+
+//     res.status(200).json({
+//       success: true,
+//       message: 'Fetched recipe types successfully',
+//       recipeTypes,
+//     })
+//   } catch (error) {
+//     res.status(500).json({
+//       message: 'Error fetching recipe types',
+//       error: error.message,
+//     })
+//   }
+// }
+import { Op } from 'sequelize'
+
+
 export const getRecipeType = async (req, res) => {
   try {
-    const userID = req.user.id
+    const userID = req.user.id;
+    console.log(`🔐 Current logged-in user ID: ${userID}`);
 
-    // Get the user and their role
+    // Optional: Get user and role
     const user = await User.findOne({
       where: { id: userID },
       include: {
         model: Role,
         attributes: ['name'],
       },
-    })
+    });
 
-    if (!user || !user.role) {
-      return res.status(404).json({ message: 'User or role not found' })
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
     }
 
-    const userRole = user.role.name
-    let allCreatedByIds = []
+    console.log(`👤 User: ${user.name}, Role: ${user.role?.name}`);
 
-    if (userRole === 'admin') {
-      const managers = await User.findAll({
-        where: { addedBy: userID },
-        include: {
-          model: Role,
-          where: { name: 'manager' },
-          attributes: [],
-        },
+    // 🔁 Get all child users recursively
+    const fetchAllChildren = async (parentIds) => {
+      const directChildren = await User.findAll({
+        where: { addedBy: { [Op.in]: parentIds } },
         attributes: ['id'],
-      })
-      const managerIds = managers.map((m) => m.id)
+      });
 
-      const cashiers = await User.findAll({
-        where: { addedBy: managerIds },
-        include: {
-          model: Role,
-          where: { name: 'cashier' },
-          attributes: [],
-        },
-        attributes: ['id'],
-      })
-      const cashierIds = cashiers.map((c) => c.id)
+      const childIds = directChildren.map((u) => u.id);
+      if (childIds.length === 0) return [];
 
-      allCreatedByIds = [userID, ...managerIds, ...cashierIds]
-    } else if (userRole === 'manager') {
-      const cashierList = await User.findAll({
-        where: { addedBy: userID },
-        include: {
-          model: Role,
-          where: { name: 'cashier' },
-          attributes: [],
-        },
-        attributes: ['id'],
-      })
-      const cashierIds = cashierList.map((c) => c.id)
+      const deeperChildren = await fetchAllChildren(childIds);
+      return [...childIds, ...deeperChildren];
+    };
 
-      // Include admin who added this manager
-      const adminId = user.addedBy
+    // 🔁 Get all parent users recursively
+    const fetchAllParents = async (userId) => {
+      const user = await User.findOne({ where: { id: userId }, attributes: ['addedBy'] });
 
-      allCreatedByIds = [adminId, userID, ...cashierIds]
-    } else if (userRole === 'cashier') {
-      const manager = await User.findOne({
-        where: { id: user.addedBy },
-      })
+      if (!user || !user.addedBy) return [];
 
-      if (!manager) {
-        return res.status(403).json({ message: 'Manager not found for this cashier' })
-      }
+      const parentId = user.addedBy;
+      const higherParents = await fetchAllParents(parentId);
+      return [parentId, ...higherParents];
+    };
 
-      const adminId = manager.addedBy
+    // 📋 Combine current user, all parents, and children
+    const childIds = await fetchAllChildren([userID]);
+    const parentIds = await fetchAllParents(userID);
+    const allUserIds = Array.from(new Set([userID, ...childIds, ...parentIds]));
 
-      allCreatedByIds = [userID, user.addedBy, adminId]
-    } else {
-      return res.status(403).json({ message: 'Unauthorized role' })
-    }
+    console.log(`📋 All related user IDs: ${allUserIds.join(', ')}`);
 
+    // 📦 Fetch RecipeTypes created by any of the related users
     const recipeTypes = await RecipeType.findAll({
-      where: { createdBy: allCreatedByIds },
-    })
+      where: { createdBy: { [Op.in]: allUserIds } },
+    });
 
-    res.status(200).json({
+    console.log(`📦 Total recipe types found: ${recipeTypes.length}`);
+
+    return res.status(200).json({
       success: true,
       message: 'Fetched recipe types successfully',
       recipeTypes,
-    })
+    });
+
   } catch (error) {
-    res.status(500).json({
+    console.error('❌ Error fetching recipe types:', error);
+    return res.status(500).json({
+      success: false,
       message: 'Error fetching recipe types',
       error: error.message,
-    })
+    });
   }
-}
+};
+
 
 export const getRecipeTypeById = async (req, res) => {
   try {

@@ -107,72 +107,187 @@ export const createDeal = async (req, res) => {
   }
 }
 
+// export const getDeals = async (req, res) => {
+//   try {
+//     const userID = req.user.id
+
+//     const user = await User.findOne({
+//       where: { id: userID },
+//       include: { model: Role, attributes: ['name'] },
+//     })
+
+//     if (!user || !user.role) {
+//       return res.status(404).json({ success: false, message: 'User or role not found' })
+//     }
+
+//     const userRole = user.role.name
+//     let createdByIds = []
+
+//     if (userRole === 'admin' || userRole === 'superAdmin') {
+//       const managers = await User.findAll({
+//         where: { addedBy: userID },
+//         include: { model: Role, where: { name: 'manager' }, attributes: [] },
+//         attributes: ['id'],
+//       })
+//       const managerIds = managers.map((m) => m.id)
+
+//       const cashiers = await User.findAll({
+//         where: { addedBy: managerIds },
+//         include: { model: Role, where: { name: 'cashier' }, attributes: [] },
+//         attributes: ['id'],
+//       })
+//       const cashierIds = cashiers.map((c) => c.id)
+
+//       createdByIds = [userID, ...managerIds, ...cashierIds]
+//     } else if (userRole === 'manager') {
+//       const adminId = user.addedBy
+
+//       const cashiers = await User.findAll({
+//         where: { addedBy: userID },
+//         include: { model: Role, where: { name: 'cashier' }, attributes: [] },
+//         attributes: ['id'],
+//       })
+//       const cashierIds = cashiers.map((c) => c.id)
+
+//       createdByIds = [userID, adminId, ...cashierIds]
+//     } else if (userRole === 'cashier') {
+//       const manager = await User.findOne({ where: { id: user.addedBy } })
+
+//       if (!manager || !manager.addedBy) {
+//         return res.status(403).json({ success: false, message: 'Manager or admin not found' })
+//       }
+
+//       const adminId = manager.addedBy
+//       createdByIds = [userID, user.addedBy, adminId]
+//     } else {
+//       return res.status(403).json({ success: false, message: 'Unauthorized role' })
+//     }
+
+//     const deals = await Deal.findAll({
+//       where: { createdBy: createdByIds },
+//       include: [
+//         {
+//           model: DealItem,
+//           include: [
+//             {
+//               model: Menu,
+//               attributes: ['id', 'name'],
+//             },
+//             {
+//               model: MenuItemVariation,
+//               attributes: ['id', 'size', 'price'],
+//               include: {
+//                 model: MenuItem,
+//                 attributes: ['id', 'name'],
+//               },
+//             },
+//           ],
+//         },
+//       ],
+//     })
+
+//     const formattedDeals = deals.map((deal) => {
+//       const menuMap = {}
+
+//       for (const item of deal.DealItems) {
+//         const menuId = item.Menu?.id
+//         const menuName = item.Menu?.name
+//         const size = item.MenuItemVariation?.size
+
+//         const groupKey = `${menuId}-${size}` // Unique by menuId and size
+
+//         if (!menuMap[groupKey]) {
+//           menuMap[groupKey] = {
+//             menuId,
+//             name: menuName,
+
+//             menuItems: [],
+//           }
+//         }
+
+//         menuMap[groupKey].menuItems.push({
+//           menuItemVariationId: item.MenuItemVariation?.id,
+//           size: item.MenuItemVariation?.size,
+//           price: item.MenuItemVariation?.price,
+//           menuItem: {
+//             id: item.MenuItemVariation?.MenuItem?.id,
+//             name: item.MenuItemVariation?.MenuItem?.name,
+//           },
+//         })
+//       }
+
+//       return {
+//         id: deal.id,
+//         image: deal.image,
+//         name: deal.name,
+//         description: deal.description,
+//         price: deal.price,
+//         quantity: deal.quantity,
+//         status: deal.status,
+//         items: Object.values(menuMap),
+//       }
+//     })
+
+//     res.status(200).json({
+//       success: true,
+//       message: 'Deals fetched successfully',
+//       deals: formattedDeals,
+//     })
+//   } catch (error) {
+//     console.error('Error fetching deals:', error)
+//     res.status(500).json({
+//       success: false,
+//       message: 'Error fetching deals',
+//       error: error.message,
+//     })
+//   }
+// }
+
+//............................................
+
+import { Op } from 'sequelize';
+
 export const getDeals = async (req, res) => {
   try {
-    const userID = req.user.id
+    const userID = req.user.id;
+    console.log(`🔐 Current user ID: ${userID}`);
 
     const user = await User.findOne({
       where: { id: userID },
       include: { model: Role, attributes: ['name'] },
-    })
+    });
 
     if (!user || !user.role) {
-      return res.status(404).json({ success: false, message: 'User or role not found' })
+      return res.status(404).json({ success: false, message: 'User or role not found' });
     }
 
-    const userRole = user.role.name
-    let createdByIds = []
-
-    if (userRole === 'admin' || userRole === 'superAdmin') {
-      const managers = await User.findAll({
-        where: { addedBy: userID },
-        include: { model: Role, where: { name: 'manager' }, attributes: [] },
+    // Recursive function to fetch all users created by the given user(s)
+    const fetchAllCreatedUserIds = async (parentIds) => {
+      const directChildren = await User.findAll({
+        where: { addedBy: { [Op.in]: parentIds } },
         attributes: ['id'],
-      })
-      const managerIds = managers.map((m) => m.id)
+      });
 
-      const cashiers = await User.findAll({
-        where: { addedBy: managerIds },
-        include: { model: Role, where: { name: 'cashier' }, attributes: [] },
-        attributes: ['id'],
-      })
-      const cashierIds = cashiers.map((c) => c.id)
+      const childIds = directChildren.map((u) => u.id);
+      if (childIds.length === 0) return [];
 
-      createdByIds = [userID, ...managerIds, ...cashierIds]
-    } else if (userRole === 'manager') {
-      const adminId = user.addedBy
+      console.log(`🔗 Children of [${parentIds.join(', ')}]: ${childIds.join(', ')}`);
+      const deeperIds = await fetchAllCreatedUserIds(childIds);
 
-      const cashiers = await User.findAll({
-        where: { addedBy: userID },
-        include: { model: Role, where: { name: 'cashier' }, attributes: [] },
-        attributes: ['id'],
-      })
-      const cashierIds = cashiers.map((c) => c.id)
+      return [...childIds, ...deeperIds];
+    };
 
-      createdByIds = [userID, adminId, ...cashierIds]
-    } else if (userRole === 'cashier') {
-      const manager = await User.findOne({ where: { id: user.addedBy } })
+    const createdByIds = [userID, ...(await fetchAllCreatedUserIds([userID]))];
+    console.log(`📋 Allowed createdBy IDs: ${createdByIds.join(', ')}`);
 
-      if (!manager || !manager.addedBy) {
-        return res.status(403).json({ success: false, message: 'Manager or admin not found' })
-      }
-
-      const adminId = manager.addedBy
-      createdByIds = [userID, user.addedBy, adminId]
-    } else {
-      return res.status(403).json({ success: false, message: 'Unauthorized role' })
-    }
-
+    // Fetch Deals
     const deals = await Deal.findAll({
-      where: { createdBy: createdByIds },
+      where: { createdBy: { [Op.in]: createdByIds } },
       include: [
         {
           model: DealItem,
           include: [
-            {
-              model: Menu,
-              attributes: ['id', 'name'],
-            },
+            { model: Menu, attributes: ['id', 'name'] },
             {
               model: MenuItemVariation,
               attributes: ['id', 'size', 'price'],
@@ -184,25 +299,24 @@ export const getDeals = async (req, res) => {
           ],
         },
       ],
-    })
+    });
 
+    // Format grouped deal items
     const formattedDeals = deals.map((deal) => {
-      const menuMap = {}
+      const menuMap = {};
 
       for (const item of deal.DealItems) {
-        const menuId = item.Menu?.id
-        const menuName = item.Menu?.name
-        const size = item.MenuItemVariation?.size
-
-        const groupKey = `${menuId}-${size}` // Unique by menuId and size
+        const menuId = item.Menu?.id;
+        const menuName = item.Menu?.name;
+        const size = item.MenuItemVariation?.size;
+        const groupKey = `${menuId}-${size}`;
 
         if (!menuMap[groupKey]) {
           menuMap[groupKey] = {
             menuId,
             name: menuName,
-
             menuItems: [],
-          }
+          };
         }
 
         menuMap[groupKey].menuItems.push({
@@ -213,7 +327,7 @@ export const getDeals = async (req, res) => {
             id: item.MenuItemVariation?.MenuItem?.id,
             name: item.MenuItemVariation?.MenuItem?.name,
           },
-        })
+        });
       }
 
       return {
@@ -225,25 +339,25 @@ export const getDeals = async (req, res) => {
         quantity: deal.quantity,
         status: deal.status,
         items: Object.values(menuMap),
-      }
-    })
+      };
+    });
 
     res.status(200).json({
       success: true,
       message: 'Deals fetched successfully',
       deals: formattedDeals,
-    })
+    });
   } catch (error) {
-    console.error('Error fetching deals:', error)
+    console.error('❌ Error fetching deals:', error);
     res.status(500).json({
       success: false,
       message: 'Error fetching deals',
       error: error.message,
-    })
+    });
   }
-}
+};
 
-//............................................
+
 export const getDealById = async (req, res) => {
   const { id } = req.params
   try {

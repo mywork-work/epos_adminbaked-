@@ -1,32 +1,30 @@
-import net from 'net';
+// swagger.js
+import swaggerAutogen from 'swagger-autogen';
 
-// Example printer IP and port (replace with actual)
-const PRINTER_IP = '192.168.1.100'; // 🛠 Replace with your printer IP
-const PRINTER_PORT = 9100;          // Default for most thermal printers
+const doc = {
+  info: {
+    title: 'ePos API',
+    description: 'Auto-generated API documentation for Inventory & Sales Reports',
+    version: '1.0.0',
+  },
+  host: 'localhost:8081', // or your deployed domain
+  schemes: ['http'],
+  securityDefinitions: {
+    bearerAuth: {
+      type: 'http',
+      scheme: 'bearer',
+      bearerFormat: 'JWT',
+      description: 'Enter JWT token in format: Bearer <token>',
+    },
+  },
+  security: [
+    {
+      bearerAuth: [],
+    },
+  ],
+};
 
-// Sample KOT content (item name + price)
-const kotData = `
---- KOT ---
-Item: Chicken Karahi
-Price: 850.00 PKR
+const outputFile = './swagger-output.json';
+const endpointsFiles = ['./src/app.js']; // your Express entry file (adjust path if needed)
 
-Item: Naan
-Price: 30.00 PKR
-`;
-
-// Create TCP socket connection to the printer
-const client = new net.Socket();
-
-client.connect(PRINTER_PORT, PRINTER_IP, () => {
-  console.log(`✅ Connected to printer at ${PRINTER_IP}:${PRINTER_PORT}`);
-  client.write(kotData);     // Send the print data
-  client.end();              // Close connection after sending
-});
-
-client.on('error', (err) => {
-  console.error('❌ Printer connection error:', err.message);
-});
-
-client.on('close', () => {
-  console.log('🔌 Printer connection closed');
-});
+swaggerAutogen()(outputFile, endpointsFiles, doc);

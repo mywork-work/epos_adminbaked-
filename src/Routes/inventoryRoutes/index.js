@@ -75,6 +75,7 @@ import {
 import { 
   getAllReturnStocks, 
   getAllReturnStocksReports, 
+  getUniversalReport, 
   returnStocks 
 } from '../../controllers/inventoryController/outletReturn.js'
 
@@ -185,12 +186,13 @@ router.post('/returnStocks', authenticateToken, checkPermission('addReturnToSupp
 router.get('/returnStocksList', authenticateToken, checkPermission('viewReturnToSupplier',"inventerysetting"), getAllStocksReturnToSupplier)
 router.get('/returnStocksReport', authenticateToken, checkPermission('viewReturnToSupplierReport',"view-All-reports"), getStoreOutReport)
 router.get('/storeHistoryReport', authenticateToken, checkPermission('viewStoreHistoryReport',"view-All-reports"), getStoreHistoryReport)
-
+router.get("/gernalReports",authenticateToken,getUniversalReport)
 // Store & Outlet Counts
 router.get('/storeCount', authenticateToken, checkPermission('viewStoreCount',"inventerysetting"), getStoreCount)
 router.get('/outletCount', authenticateToken, checkPermission('viewOutletCount',"inventerysetting"), getOutletCount)
 
 // Manager-wise Outlet Stock
 router.get('/managerOutlet', authenticateToken, checkPermission('viewManagerOutlet'), getmangerwise)
+//all in one .................
 
 export default router
